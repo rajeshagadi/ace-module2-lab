@@ -15,7 +15,28 @@ import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
 
+// @ts-expect-error FIXME due to non-existing type definitions for notevil
+import { eval as safeEval } from 'notevil'
+
 const entities = new Entities()
+
+const isSafeExpression = (str: string): boolean => {
+  if (/[.[\]\\]/.test(str)) {
+    return false
+  }
+  const forbiddenSubstrings = [
+    'global', 'process', 'require', 'import', 'eval', 'Function',
+    'constructor', 'prototype', '__proto__', 'this', 'window', 'document',
+    'Object', 'Reflect', 'Proxy', 'exec', 'spawn', 'child_process', 'fs', 'os', 'path'
+  ]
+  const lower = str.toLowerCase()
+  for (const word of forbiddenSubstrings) {
+    if (lower.includes(word)) {
+      return false
+    }
+  }
+  return true
+}
 
 function favicon () {
   return utils.extractFilename(config.get('application.favicon'))
@@ -58,7 +79,10 @@ export function getUserProfile () {
         if (!code) {
           throw new Error('Username is null')
         }
-        username = eval(code) // eslint-disable-line no-eval
+        if (!isSafeExpression(code)) {
+          throw new Error('Unsafe expression detected')
+        }
+        username = safeEval(code)
       } catch (err) {
         username = '\\' + username
       }
